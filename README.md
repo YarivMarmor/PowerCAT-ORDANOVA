@@ -2,11 +2,11 @@
 
 ## Download for Windows
 
-**[Download PowerCAT / ORDANOVA v0.5.0 — Windows EXE](https://github.com/YarivMarmor/PowerCAT-ORDANOVA/releases/download/v0.5.0-preview/PowerCAT_ORDANOVA.exe)**
+**[Download PowerCAT / ORDANOVA v0.5.2 — Windows EXE](https://github.com/YarivMarmor/PowerCAT-ORDANOVA/releases/download/v0.5.2-preview/PowerCAT_ORDANOVA.exe)**
 
 Standalone Windows application. No Python or Jupyter installation required.
 
-**Research preview v0.5.0 — statistical validation in progress.**
+**Research preview v0.5.2 — statistical validation in progress.**
 
 A Python desktop implementation for nominal and ordinal analysis of variance (CATANOVA / ORDANOVA), with interactive PDF/CDF plots and experiment-design review before analysis.
 
@@ -92,9 +92,9 @@ Use GitHub's **Cite this repository** feature to cite this software preview. Cit
 
 MIT (see `LICENSE`). Original VBA workbooks are not included in this repository pending separate provenance and licensing review.
 
-## Display controls (v0.5.1 preview)
+## Display controls
 
-Select Auto or 75–200% using Display size. Fit recalculates scale for the current viewport. Use scrollbars when the window is too small for the dashboard; the results table also scrolls independently. Table headings, fonts and PDF/CDF graph labels scale with the display. Resizing does not repeatedly recalculate scale. Neither zoom nor Fit reruns Monte Carlo simulations, changes graph settings or changes statistical results. The numerical core, design validation and graph calculation modules remain unchanged. The standalone EXE is available to maintainers as a draft release after tests; the public release remains unchanged pending acceptance.
+Select Auto or 75–200% using Display size. Fit recalculates scale for the current viewport. Use scrollbars when the window is too small for the dashboard; the results table also scrolls independently. Table headings, fonts and PDF/CDF graph labels scale with the display. Resizing does not repeatedly recalculate scale. Neither zoom nor Fit reruns Monte Carlo simulations, changes graph settings or changes statistical results. The numerical core, design validation and graph calculation modules remain unchanged. The updated standalone EXE passed automated tests and owner acceptance testing and is publicly available.
 
 ## Graph-focused view (v0.5.2 preview)
 
