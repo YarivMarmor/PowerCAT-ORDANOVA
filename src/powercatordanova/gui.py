@@ -1,16 +1,29 @@
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, font as tkfont
 import threading, csv
 from .core import load_counts, analyze
 from .validation import validate_design
 from .charts import make_figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 
+DISPLAY_SIZES=('Auto','75%','90%','100%','125%','150%','175%','200%')
+BASE_WIDTH,BASE_HEIGHT=1180,810
+
+def auto_scale(width,height):
+    return max(.75,min(2.,width/BASE_WIDTH,height/BASE_HEIGHT))
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title('PowerCAT / ORDANOVA - Research Preview v0.5.0')
-        self.geometry('1180x810')
+        self.title('PowerCAT / ORDANOVA - Research Preview v0.5.1')
+        self.geometry(f'{min(1800,int(self.winfo_screenwidth()*.94))}x{min(1100,int(self.winfo_screenheight()*.87))}')
+        self.minsize(420,320)
+        self.scale=1.;self.display_size=tk.StringVar(value='Auto')
+        self.ui_font=tkfont.Font(self,family='Segoe UI',size=-13)
+        self.title_font=tkfont.Font(self,family='Segoe UI',size=-23,weight='bold')
+        self.heading_font=tkfont.Font(self,family='Segoe UI',size=-13,weight='bold')
+        self.style=ttk.Style(self)
+        self._min_width=BASE_WIDTH;self._min_height=BASE_HEIGHT
         self.data = None; self.result = None; self.charts = {}; self.preflight_ok = False
         self.path = tk.StringVar(value='No file selected')
         self.mode = tk.StringVar(value='Ordinal')
@@ -26,13 +39,26 @@ class App(tk.Tk):
         self.markers = tk.BooleanVar(value=False)
         self.pdf_display = tk.StringVar(value='Both')
         self.smoothing = tk.StringVar(value='1.0')
-        root=ttk.Frame(self,padding=12);root.pack(fill='both',expand=True)
-        ttk.Label(root,text='PowerCAT / ORDANOVA',font=('Segoe UI',19,'bold')).pack(anchor='w')
+        display=ttk.Frame(self,padding=5);display.pack(fill='x')
+        ttk.Label(display,text='Display size').pack(side='left',padx=(0,5))
+        zoom=ttk.Combobox(display,textvariable=self.display_size,values=DISPLAY_SIZES,state='readonly',width=8)
+        zoom.pack(side='left');zoom.bind('<<ComboboxSelected>>',lambda _e:self.apply_scale())
+        ttk.Button(display,text='Fit',command=self.fit_display).pack(side='left',padx=5)
+        shell=ttk.Frame(self);shell.pack(fill='both',expand=True)
+        shell.rowconfigure(0,weight=1);shell.columnconfigure(0,weight=1)
+        self.viewport=tk.Canvas(shell,highlightthickness=0,borderwidth=0)
+        sy=ttk.Scrollbar(shell,orient='vertical',command=self.viewport.yview)
+        sx=ttk.Scrollbar(shell,orient='horizontal',command=self.viewport.xview)
+        self.viewport.configure(xscrollcommand=sx.set,yscrollcommand=sy.set)
+        self.viewport.grid(row=0,column=0,sticky='nsew');sy.grid(row=0,column=1,sticky='ns');sx.grid(row=1,column=0,sticky='ew')
+        root=self.page=ttk.Frame(self.viewport,padding=12)
+        self.content_window=self.viewport.create_window(0,0,window=root,anchor='nw')
+        ttk.Label(root,text='PowerCAT / ORDANOVA',font=self.title_font).pack(anchor='w')
         ttk.Label(root,text='Research preview - Monte Carlo results still require VBA validation',foreground='#905c13').pack(anchor='w',pady=(0,6))
         bar=ttk.Frame(root);bar.pack(fill='x',pady=5)
         ttk.Button(bar,text='Open data file',command=self.open_file).pack(side='left')
         ttk.Button(bar,text='Review data / design',command=self.review_data).pack(side='left',padx=6)
-        ttk.Label(bar,textvariable=self.path).pack(side='left',padx=12)
+        self.path_label=ttk.Label(bar,textvariable=self.path,wraplength=700);self.path_label.pack(side='left',fill='x',expand=True,padx=12)
         opts=ttk.Frame(root);opts.pack(fill='x',pady=5)
         for title,var,values in [('Type',self.mode,['Ordinal','Nominal']),('Iterations',self.runs,None),('Alpha',self.alpha,None),('w',self.w,None),('Seed',self.seed,None)]:
             block=ttk.Frame(opts);block.pack(side='left',padx=7)
@@ -44,14 +70,20 @@ class App(tk.Tk):
         self.run_button.configure(state='disabled')
         self.mode.trace_add('write',lambda *_:self._mode_changed())
         ttk.Button(opts,text='Export results CSV',command=self.export).pack(side='left')
-        ttk.Label(root,textvariable=self.status).pack(anchor='w',pady=4)
+        self.status_label=ttk.Label(root,textvariable=self.status,wraplength=1050);self.status_label.pack(fill='x',pady=4)
         self.progress=ttk.Progressbar(root,mode='determinate',maximum=100);self.progress.pack(fill='x')
-        self.table=ttk.Treeview(root,columns=('v','df','si','p','crit','power'),show='tree headings',height=6)
+        table_frame=ttk.Frame(root);table_frame.pack(fill='x',pady=8)
+        table_frame.columnconfigure(0,weight=1)
+        self.table=ttk.Treeview(table_frame,columns=('v','df','si','p','crit','power'),show='tree headings',height=6)
         self.table.heading('#0',text='Component');self.table.column('#0',width=100)
         for k,label,width in [('v','Variation',130),('df','df',70),('si','SI',120),('p','p-value',120),('crit','SI critical',120),('power','Power',120)]:
             self.table.heading(k,text=label);self.table.column(k,width=width,anchor='center')
-        self.table.pack(fill='x',pady=8)
-        controls=ttk.LabelFrame(root,text='Graph display (changes do not rerun or alter the statistical analysis)',padding=8)
+        self.column_widths={'#0':100,'v':130,'df':70,'si':120,'p':120,'crit':120,'power':120}
+        table_y=ttk.Scrollbar(table_frame,orient='vertical',command=self.table.yview)
+        table_x=ttk.Scrollbar(table_frame,orient='horizontal',command=self.table.xview)
+        self.table.configure(yscrollcommand=table_y.set,xscrollcommand=table_x.set)
+        self.table.grid(row=0,column=0,sticky='nsew');table_y.grid(row=0,column=1,sticky='ns');table_x.grid(row=1,column=0,sticky='ew')
+        controls=self.graph_controls=ttk.LabelFrame(root,text='Graph display (changes do not rerun or alter the statistical analysis)',padding=8)
         controls.pack(fill='x',pady=(2,5))
         self._labeled_choice(controls,'Bins',self.bin_mode,['auto','manual'],0)
         b=ttk.Frame(controls);b.grid(row=0,column=1,padx=8,sticky='w')
@@ -70,6 +102,74 @@ class App(tk.Tk):
         ttk.Label(smoothrow,text='Solid = empirical; dashed = reflected KDE (x >= 0). Display only.').pack(side='left',padx=15)
         self.chart_tabs=ttk.Notebook(root);self.chart_tabs.pack(fill='both',expand=True)
         self.chart_tabs.bind('<<NotebookTabChanged>>',self._on_tab_change)
+        self.viewport.bind('<Configure>',self.viewport_changed)
+        for event in ('<MouseWheel>','<Button-4>','<Button-5>'):
+            self.bind(event,self.scroll_view,add='+')
+        self.after_idle(self.fit_display)
+
+    def fit_display(self):
+        self.display_size.set('Auto');self.apply_scale()
+
+    def apply_scale(self):
+        self.update_idletasks()
+        value=self.display_size.get()
+        self.scale=auto_scale(self.viewport.winfo_width(),self.viewport.winfo_height()) if value=='Auto' else float(value.rstrip('%'))/100
+        z=self.scale;px=lambda v:max(1,round(v*z))
+        self.ui_font.configure(size=-max(10,px(13)))
+        self.title_font.configure(size=-max(13,px(23)))
+        self.heading_font.configure(size=-max(10,px(13)))
+        for name in ('.','TLabel','TButton','TEntry','TCombobox','TCheckbutton','TLabelframe.Label','TNotebook.Tab'):
+            self.style.configure(name,font=self.ui_font)
+        self.style.configure('TButton',padding=(px(7),px(4)))
+        self.style.configure('Treeview',font=self.ui_font,rowheight=max(18,px(23)))
+        self.style.configure('Treeview.Heading',font=self.heading_font)
+        self.option_add('*TCombobox*Listbox.font',self.ui_font)
+        self.page.configure(padding=px(12))
+        self.graph_controls.configure(padding=px(8))
+        self.path_label.configure(wraplength=px(700))
+        self.status_label.configure(wraplength=px(1050))
+        for col,width in self.column_widths.items():
+            heading=self.table.heading(col,'text')
+            minimum=max(px(65),self.heading_font.measure(heading)+px(18))
+            self.table.column(col,minwidth=minimum,width=max(minimum,px(width)))
+        for fig,canvas in self.charts.values():
+            self.scale_chart(fig,canvas)
+            canvas.get_tk_widget().configure(width=px(900),height=px(330))
+        self.update_idletasks()
+        self._min_width=max(px(BASE_WIDTH),self.page.winfo_reqwidth())
+        # Reserve graph space independently of the current canvas request.
+        non_chart=sum(child.winfo_reqheight() for child in self.page.winfo_children() if child is not self.chart_tabs)
+        self._min_height=max(px(BASE_HEIGHT),non_chart+px(320))
+        self.layout_content(self.viewport.winfo_width(),self.viewport.winfo_height())
+        self.viewport.xview_moveto(0);self.viewport.yview_moveto(0)
+
+    def layout_content(self,width,height):
+        width=max(width,self._min_width);height=max(height,self._min_height)
+        self.viewport.itemconfigure(self.content_window,width=width,height=height)
+        self.viewport.configure(scrollregion=(0,0,width,height))
+
+    def viewport_changed(self,event):
+        self.layout_content(event.width,event.height)
+
+    def scroll_view(self,event):
+        if isinstance(event.widget,(ttk.Entry,ttk.Combobox,ttk.Treeview,tk.Entry,ttk.Scrollbar,tk.Canvas)):
+            return
+        direction=-1 if getattr(event,'num',None)==4 or getattr(event,'delta',0)>0 else 1
+        if event.state & 1:self.viewport.xview_scroll(direction*3,'units')
+        else:self.viewport.yview_scroll(direction*3,'units')
+        return 'break'
+
+    def scale_chart(self,fig,canvas):
+        z=self.scale
+        for ax in fig.axes:
+            ax.xaxis.label.set_size(max(8,10*z));ax.yaxis.label.set_size(max(8,10*z))
+            ax.title.set_size(max(9,12*z));ax.tick_params(labelsize=max(7,9*z))
+            legend=ax.get_legend()
+            if legend:
+                legend.get_title().set_fontsize(max(7,9*z))
+                for label in legend.get_texts():label.set_fontsize(max(7,9*z))
+        canvas.draw_idle()
+
     def _labeled_choice(self,parent,label,var,values,column):
         block=ttk.Frame(parent);block.grid(row=0,column=column,padx=7,sticky='w')
         ttk.Label(block,text=label).pack(anchor='w')
@@ -171,7 +271,8 @@ class App(tk.Tk):
         for kind,fig in figs.items():
             frame=ttk.Frame(self.chart_tabs);self.chart_tabs.add(frame,text=kind)
             canvas=FigureCanvasTkAgg(fig,master=frame)
-            canvas.draw()
+            self.scale_chart(fig,canvas)
+            canvas.get_tk_widget().configure(width=max(1,round(900*self.scale)),height=max(1,round(330*self.scale)))
             canvas.get_tk_widget().pack(fill='both',expand=True)
             toolbar=NavigationToolbar2Tk(canvas,frame,pack_toolbar=False)
             toolbar.update();toolbar.pack(side='bottom',fill='x')

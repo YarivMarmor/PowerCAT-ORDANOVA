@@ -91,3 +91,7 @@ Use GitHub's **Cite this repository** feature to cite this software preview. Cit
 ## License
 
 MIT (see `LICENSE`). Original VBA workbooks are not included in this repository pending separate provenance and licensing review.
+
+## Display controls (v0.5.1 preview)
+
+Select Auto or 75–200% using Display size. Fit recalculates scale for the current viewport. Use scrollbars when the window is too small for the dashboard; the results table also scrolls independently. Table headings, fonts and PDF/CDF graph labels scale with the display. Resizing does not repeatedly recalculate scale. Neither zoom nor Fit reruns Monte Carlo simulations, changes graph settings or changes statistical results. The numerical core, design validation and graph calculation modules remain unchanged. The standalone EXE is available to maintainers as a draft release after tests; the public release remains unchanged pending acceptance.

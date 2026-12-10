@@ -3,6 +3,8 @@ name: Build Windows preview
 
 on:
   workflow_dispatch:
+  push:
+    branches: [responsive-ui-v0.5.1]
   release:
     types: [published]
 
@@ -35,7 +37,7 @@ jobs:
         run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name PowerCAT_ORDANOVA --paths src run_app.py
 
       - name: Save preview artifact
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'release'
         uses: actions/upload-artifact@v4
         with:
           name: PowerCAT_ORDANOVA_windows_preview
@@ -49,3 +51,12 @@ jobs:
         shell: pwsh
         run: |
           gh release upload "$env:RELEASE_TAG" "dist/PowerCAT_ORDANOVA.exe" --clobber
+      - name: Create draft release for acceptance testing
+        if: github.event_name != 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "ui-preview-$env:GITHUB_RUN_NUMBER-$env:GITHUB_RUN_ATTEMPT"
+          gh release create $tag dist/PowerCAT_ORDANOVA.exe --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "PowerCAT ORDANOVA v0.5.1 - display preview" --notes "Draft for owner acceptance testing. Unsigned executable. Existing public release is unchanged." --draft
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
