@@ -161,9 +161,9 @@ class App(tk.Tk):
                             0 if graph_only else self.analysis_panel.winfo_reqwidth()+px(24))
         # Include packing margins and the notebook/toolbar overhead, not just
         # widget requested heights. Keep a useful plot area even on small screens.
-        overhead=px(90)+self.graph_controls.winfo_reqheight()
+        overhead=max(120,px(150))+self.graph_controls.winfo_reqheight()
         if not graph_only:overhead+=self.analysis_panel.winfo_reqheight()+px(20)
-        self._min_height=max(px(620 if graph_only else BASE_HEIGHT),overhead+max(320,px(400)))
+        self._min_height=max(px(620 if graph_only else BASE_HEIGHT),overhead+max(400,px(450)))
 
     def layout_content(self,width,height):
         width=max(width,self._min_width);height=max(height,self._min_height)
