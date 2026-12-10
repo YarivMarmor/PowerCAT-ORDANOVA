@@ -36,6 +36,13 @@ def test_display_preserves_analysis(monkeypatch,tmp_path):
         assert app.scale==.75
         assert app.result is result
         assert settings==(app.bin_mode.get(),app.manual_bins.get(),app.smoothing.get(),app.seed.get(),app.runs.get())
+        app.view_mode.set('Graph view');app.change_view();app.update()
+        assert not app.analysis_panel.winfo_ismapped()
+        assert app.charts['PDF'][1].get_tk_widget().winfo_height()>=300
+        assert app.result is result
+        app.view_mode.set('Combined');app.change_view();app.update()
+        assert app.analysis_panel.winfo_ismapped()
+        assert app.result is result
         app.redraw();app.update()
         assert app.result is result and np.array_equal(before,result.simulated['A'])
         output=tmp_path/'results.csv'

@@ -15,7 +15,7 @@ def auto_scale(width,height):
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title('PowerCAT / ORDANOVA - Research Preview v0.5.1')
+        self.title('PowerCAT / ORDANOVA - Research Preview v0.5.2')
         self.geometry(f'{min(1800,int(self.winfo_screenwidth()*.94))}x{min(1100,int(self.winfo_screenheight()*.87))}')
         self.minsize(420,320)
         self.scale=1.;self.display_size=tk.StringVar(value='Auto')
@@ -44,6 +44,9 @@ class App(tk.Tk):
         zoom=ttk.Combobox(display,textvariable=self.display_size,values=DISPLAY_SIZES,state='readonly',width=8)
         zoom.pack(side='left');zoom.bind('<<ComboboxSelected>>',lambda _e:self.apply_scale())
         ttk.Button(display,text='Fit',command=self.fit_display).pack(side='left',padx=5)
+        self.view_mode=tk.StringVar(value='Combined')
+        for name in ('Combined','Graph view'):
+            ttk.Radiobutton(display,text=name,value=name,variable=self.view_mode,command=self.change_view).pack(side='left',padx=8)
         shell=ttk.Frame(self);shell.pack(fill='both',expand=True)
         shell.rowconfigure(0,weight=1);shell.columnconfigure(0,weight=1)
         self.viewport=tk.Canvas(shell,highlightthickness=0,borderwidth=0)
@@ -53,13 +56,14 @@ class App(tk.Tk):
         self.viewport.grid(row=0,column=0,sticky='nsew');sy.grid(row=0,column=1,sticky='ns');sx.grid(row=1,column=0,sticky='ew')
         root=self.page=ttk.Frame(self.viewport,padding=12)
         self.content_window=self.viewport.create_window(0,0,window=root,anchor='nw')
-        ttk.Label(root,text='PowerCAT / ORDANOVA',font=self.title_font).pack(anchor='w')
-        ttk.Label(root,text='Research preview - Monte Carlo results still require VBA validation',foreground='#905c13').pack(anchor='w',pady=(0,6))
-        bar=ttk.Frame(root);bar.pack(fill='x',pady=5)
+        header=self.analysis_panel=ttk.Frame(root);header.pack(fill='x')
+        ttk.Label(header,text='PowerCAT / ORDANOVA',font=self.title_font).pack(anchor='w')
+        ttk.Label(header,text='Research preview - Monte Carlo results still require VBA validation',foreground='#905c13').pack(anchor='w',pady=(0,6))
+        bar=ttk.Frame(header);bar.pack(fill='x',pady=5)
         ttk.Button(bar,text='Open data file',command=self.open_file).pack(side='left')
         ttk.Button(bar,text='Review data / design',command=self.review_data).pack(side='left',padx=6)
         self.path_label=ttk.Label(bar,textvariable=self.path,wraplength=700);self.path_label.pack(side='left',fill='x',expand=True,padx=12)
-        opts=ttk.Frame(root);opts.pack(fill='x',pady=5)
+        opts=ttk.Frame(header);opts.pack(fill='x',pady=5)
         for title,var,values in [('Type',self.mode,['Ordinal','Nominal']),('Iterations',self.runs,None),('Alpha',self.alpha,None),('w',self.w,None),('Seed',self.seed,None)]:
             block=ttk.Frame(opts);block.pack(side='left',padx=7)
             ttk.Label(block,text=title).pack(anchor='w')
@@ -70,9 +74,9 @@ class App(tk.Tk):
         self.run_button.configure(state='disabled')
         self.mode.trace_add('write',lambda *_:self._mode_changed())
         ttk.Button(opts,text='Export results CSV',command=self.export).pack(side='left')
-        self.status_label=ttk.Label(root,textvariable=self.status,wraplength=1050);self.status_label.pack(fill='x',pady=4)
-        self.progress=ttk.Progressbar(root,mode='determinate',maximum=100);self.progress.pack(fill='x')
-        table_frame=ttk.Frame(root);table_frame.pack(fill='x',pady=8)
+        self.status_label=ttk.Label(header,textvariable=self.status,wraplength=1050);self.status_label.pack(fill='x',pady=4)
+        self.progress=ttk.Progressbar(header,mode='determinate',maximum=100);self.progress.pack(fill='x')
+        table_frame=ttk.Frame(header);table_frame.pack(fill='x',pady=8)
         table_frame.columnconfigure(0,weight=1)
         self.table=ttk.Treeview(table_frame,columns=('v','df','si','p','crit','power'),show='tree headings',height=6)
         self.table.heading('#0',text='Component');self.table.column('#0',width=100)
@@ -134,14 +138,32 @@ class App(tk.Tk):
             self.table.column(col,minwidth=minimum,width=max(minimum,px(width)))
         for fig,canvas in self.charts.values():
             self.scale_chart(fig,canvas)
-            canvas.get_tk_widget().configure(width=px(900),height=px(330))
         self.update_idletasks()
-        self._min_width=max(px(BASE_WIDTH),self.page.winfo_reqwidth())
-        # Reserve graph space independently of the current canvas request.
-        non_chart=sum(child.winfo_reqheight() for child in self.page.winfo_children() if child is not self.chart_tabs)
-        self._min_height=max(px(BASE_HEIGHT),non_chart+px(320))
+        self.update_minimums()
         self.layout_content(self.viewport.winfo_width(),self.viewport.winfo_height())
         self.viewport.xview_moveto(0);self.viewport.yview_moveto(0)
+
+    def change_view(self):
+        if self.view_mode.get()=='Graph view':
+            self.analysis_panel.pack_forget()
+        else:
+            self.analysis_panel.pack(fill='x',before=self.graph_controls)
+        self.update_idletasks()
+        self.update_minimums()
+        self.layout_content(self.viewport.winfo_width(),self.viewport.winfo_height())
+        self.viewport.xview_moveto(0);self.viewport.yview_moveto(0)
+
+    def update_minimums(self):
+        z=self.scale;px=lambda v:max(1,round(v*z))
+        graph_only=self.view_mode.get()=='Graph view'
+        self._min_width=max(px(950 if graph_only else BASE_WIDTH),
+                            self.graph_controls.winfo_reqwidth()+px(24),
+                            0 if graph_only else self.analysis_panel.winfo_reqwidth()+px(24))
+        # Include packing margins and the notebook/toolbar overhead, not just
+        # widget requested heights. Keep a useful plot area even on small screens.
+        overhead=px(90)+self.graph_controls.winfo_reqheight()
+        if not graph_only:overhead+=self.analysis_panel.winfo_reqheight()+px(20)
+        self._min_height=max(px(620 if graph_only else BASE_HEIGHT),overhead+max(320,px(400)))
 
     def layout_content(self,width,height):
         width=max(width,self._min_width);height=max(height,self._min_height)
@@ -272,11 +294,13 @@ class App(tk.Tk):
             frame=ttk.Frame(self.chart_tabs);self.chart_tabs.add(frame,text=kind)
             canvas=FigureCanvasTkAgg(fig,master=frame)
             self.scale_chart(fig,canvas)
-            canvas.get_tk_widget().configure(width=max(1,round(900*self.scale)),height=max(1,round(330*self.scale)))
-            canvas.get_tk_widget().pack(fill='both',expand=True)
             toolbar=NavigationToolbar2Tk(canvas,frame,pack_toolbar=False)
             toolbar.update();toolbar.pack(side='bottom',fill='x')
+            canvas.get_tk_widget().pack(fill='both',expand=True)
             self.charts[kind]=(fig,canvas)
+        self.update_idletasks()
+        self.update_minimums()
+        self.layout_content(self.viewport.winfo_width(),self.viewport.winfo_height())
     def _on_tab_change(self,_event):pass
     def export_graph(self):
         if not self.charts:return

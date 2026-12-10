@@ -95,3 +95,7 @@ MIT (see `LICENSE`). Original VBA workbooks are not included in this repository 
 ## Display controls (v0.5.1 preview)
 
 Select Auto or 75–200% using Display size. Fit recalculates scale for the current viewport. Use scrollbars when the window is too small for the dashboard; the results table also scrolls independently. Table headings, fonts and PDF/CDF graph labels scale with the display. Resizing does not repeatedly recalculate scale. Neither zoom nor Fit reruns Monte Carlo simulations, changes graph settings or changes statistical results. The numerical core, design validation and graph calculation modules remain unchanged. The standalone EXE is available to maintainers as a draft release after tests; the public release remains unchanged pending acceptance.
+
+## Graph-focused view (v0.5.2 preview)
+
+Use **Graph view** in the top toolbar to hide the analysis inputs and results table while keeping graph settings, PDF/CDF tabs, navigation and export. **Combined** restores the original dashboard. Switching views does not rerun analysis or rebuild figures. Both views reserve a minimum useful graph height; scroll when space is insufficient. The navigation toolbar is allocated space before the plot. For very small screens Graph view is recommended.
