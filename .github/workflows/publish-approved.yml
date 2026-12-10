@@ -1,0 +1,29 @@
+name: Publish owner-approved v0.5.2-preview
+on:
+  push:
+    branches: [publish-approved-v0.5.2-preview]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and publish approved existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          id=476062984
+          tag='v0.5.2-preview'
+          head='ecbde7fa7b00a0f6f6a40edecfe73908861a7c98'
+          asset='PowerCAT_ORDANOVA.exe'
+          gh api "repos/$repo/releases/$id" > release.json
+          jq -e --arg sha "$head" --arg asset "$asset" '.draft == true and .target_commitish == $sha and any(.assets[]; .name == $asset and .state == "uploaded" and .size > 0)' release.json
+          if gh api "repos/$repo/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Target tag already exists; refusing to overwrite"
+            exit 1
+          fi
+          jq -n --arg tag "$tag" --arg sha "$head" --arg name 'PowerCAT / ORDANOVA v0.5.2-preview' --arg body 'Owner-tested display update. Original numerical methods unchanged. Standalone Windows executable is unsigned. Research preview; scientific validation limitations remain. Includes graph-focused mode and minimum graph height.' '{tag_name:$tag,target_commitish:$sha,name:$name,body:$body,draft:false,prerelease:true}' > publish.json
+          gh api --method PATCH "repos/$repo/releases/$id" --input publish.json > published.json
+          jq -e --arg tag "$tag" --arg asset "$asset" '.draft == false and .tag_name == $tag and any(.assets[]; .name == $asset and .state == "uploaded")' published.json
